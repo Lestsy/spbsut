@@ -386,8 +386,10 @@
           camera.position.addScaledVector(forwardVec, f * speed * dt);
           camera.position.addScaledVector(rightVec, r * speed * dt);
 
-          camera.position.x = Math.max(-45, Math.min(45, camera.position.x));
-          camera.position.z = Math.max(-45, Math.min(45, camera.position.z));
+          // Новые границы под реальный размер сцены
+          camera.position.x = Math.max(-15, Math.min(65, camera.position.x));
+          camera.position.z = Math.max(-185, Math.min(20, camera.position.z));
+          
         }
       }
 
