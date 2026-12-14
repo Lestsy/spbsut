@@ -3,26 +3,165 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Виртуальная прогулка — территория Бонча</title>
+  <title>Виртуальная прогулка — территория СПбГУТ</title>
   <style>
+    :root {
+      --bg-glass: rgba(18, 20, 26, 0.72);
+      --border-glass: rgba(255, 255, 255, 0.14);
+      --accent: #f59e0b;
+      --accent-hover: #fbbf24;
+      --text-main: #f8fafc;
+      --text-muted: #cbd5e1;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { overflow: hidden; touch-action: none; font-family: system-ui, sans-serif; background: #1a1a1a; }
-    #joystick-zone {
-      position: fixed; bottom: 30px; left: 30px;
-      width: 140px; height: 140px; z-index: 10;
+    body {
+      overflow: hidden;
+      touch-action: none;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #111;
+      color: var(--text-main);
     }
-    #hint {
-      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
-      background: rgba(0, 0, 0, 0.6); color: #fff; padding: 8px 16px;
-      border-radius: 20px; font-size: 13px; pointer-events: none; z-index: 10;
-      text-align: center; white-space: nowrap;
-    }
+
+    /* Экран загрузки */
     #loader {
-      position: fixed; inset: 0; background: #111; color: #fff;
+      position: fixed; inset: 0; background: #111318;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px; font-size: 15px; color: var(--text-muted);
+      z-index: 50; transition: opacity 0.4s ease;
+    }
+    .spinner {
+      width: 32px; height: 32px;
+      border: 3px solid rgba(255, 255, 255, 0.15);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Карточка с данными проекта (верхний левый угол) */
+    #info-card {
+      position: fixed; top: 16px; left: 16px;
+      max-width: min(320px, calc(100vw - 80px));
+      background: var(--bg-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-glass);
+      border-radius: 14px;
+      padding: 12px 14px;
+      z-index: 20;
+      transition: all 0.25s ease;
+    }
+    .info-header {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+    }
+    .project-title {
+      font-size: 14px; font-weight: 600; line-height: 1.3;
+    }
+    .project-group {
+      display: inline-block; margin-top: 4px;
+      font-size: 11px; font-weight: 600; letter-spacing: 0.03em;
+      color: #111; background: var(--accent);
+      padding: 2px 7px; border-radius: 6px;
+    }
+    .info-body {
+      margin-top: 8px; padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 12px; color: var(--text-muted); line-height: 1.45;
+    }
+    #info-card.collapsed .info-body { display: none; }
+
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border-glass);
+      color: var(--text-main);
+      width: 28px; height: 28px; border-radius: 8px;
       display: flex; align-items: center; justify-content: center;
-      font-size: 16px; z-index: 20; transition: opacity 0.4s;
+      cursor: pointer; flex-shrink: 0; transition: background 0.2s;
+    }
+    .icon-btn:hover { background: rgba(255, 255, 255, 0.18); }
+
+    /* Кнопка повторного вызова справки (верхний правый угол) */
+    #help-btn {
+      position: fixed; top: 16px; right: 16px;
+      width: 40px; height: 40px; border-radius: 12px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-glass);
+      color: var(--text-main);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; z-index: 20; transition: background 0.2s;
+    }
+    #help-btn:hover { background: rgba(35, 38, 48, 0.85); }
+
+    /* Стартовое окно с подсказкой по управлению */
+    #welcome-modal {
+      position: fixed; inset: 0;
+      background: rgba(10, 12, 16, 0.65);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px; z-index: 40;
+      touch-action: auto;
+      transition: opacity 0.3s ease, visibility 0.3s ease;
+    }
+    #welcome-modal.hidden {
+      opacity: 0; visibility: hidden; pointer-events: none;
+    }
+    .modal-card {
+      width: 100%; max-width: 400px;
+      background: #181b22;
+      border: 1px solid var(--border-glass);
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+    .modal-card h2 {
+      font-size: 19px; font-weight: 700; margin-bottom: 6px;
+    }
+    .modal-subtitle {
+      font-size: 13px; color: var(--text-muted); margin-bottom: 18px; line-height: 1.4;
+    }
+    .controls-list {
+      display: flex; flex-direction: column; gap: 12px; margin-bottom: 22px;
+    }
+    .control-item {
+      display: flex; align-items: center; gap: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 10px 12px; border-radius: 12px;
+    }
+    .control-icon {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: rgba(245, 158, 11, 0.14);
+      color: var(--accent);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .control-text strong {
+      display: block; font-size: 13px; margin-bottom: 2px;
+    }
+    .control-text span {
+      font-size: 12px; color: var(--text-muted);
+    }
+    #start-btn {
+      width: 100%; padding: 13px;
+      background: var(--accent); color: #111;
+      border: none; border-radius: 12px;
+      font-size: 15px; font-weight: 600;
+      cursor: pointer; transition: background 0.2s, transform 0.1s;
+    }
+    #start-btn:hover { background: var(--accent-hover); }
+    #start-btn:active { transform: scale(0.98); }
+
+    /* Зона джойстика */
+    #joystick-zone {
+      position: fixed; bottom: 28px; left: 28px;
+      width: 130px; height: 130px; z-index: 15;
     }
   </style>
+
   <script src="https://cdn.jsdelivr.net/npm/nipplejs@0.10.2/dist/nipplejs.min.js"></script>
   <script type="importmap">
     {
@@ -34,8 +173,79 @@
   </script>
 </head>
 <body>
-  <div id="loader">Загрузка сцены...</div>
-  <div id="hint">Джойстик / WASD — ходьба • Свайп / мышь — обзор</div>
+  <!-- Экран загрузки -->
+  <div id="loader">
+    <div class="spinner"></div>
+    <div id="loader-text">Загрузка сцены...</div>
+  </div>
+
+  <!-- Карточка с данными проекта (ЗАМЕНИТЕ ТЕКСТ НА СВОЙ) -->
+  <aside id="info-card">
+    <div class="info-header">
+      <div>
+        <div class="project-title">Обустройство территории СПбГУТ</div>
+        <span class="project-group">Группа ИСТ-331</span>
+      </div>
+      <button id="toggle-info" class="icon-btn" title="Свернуть/развернуть" aria-label="Свернуть">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M5 12h14"/>
+        </svg>
+      </button>
+    </div>
+    <div class="info-body">
+      <strong>Участники:</strong><br>
+      Стасенко О., Фамилия И., Фамилия И.
+    </div>
+  </aside>
+
+  <!-- Кнопка вызова подсказки -->
+  <button id="help-btn" title="Управление" aria-label="Управление">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10"/>
+      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+      <line x1="12" y1="17" x2="12.01" y2="17"/>
+    </svg>
+  </button>
+
+  <!-- Стартовое окно с управлением -->
+  <div id="welcome-modal">
+    <div class="modal-card">
+      <h2>Виртуальная экскурсия</h2>
+      <p class="modal-subtitle">Проект благоустройства территории вокруг СПбГУТ им. проф. М. А. Бонч-Бруевича</p>
+
+      <div class="controls-list">
+        <div class="control-item">
+          <div class="control-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </div>
+          <div class="control-text">
+            <strong>Перемещение</strong>
+            <span>Джойстик слева внизу или клавиши W A S D</span>
+          </div>
+        </div>
+
+        <div class="control-item">
+          <div class="control-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </div>
+          <div class="control-text">
+            <strong>Обзор по сторонам</strong>
+            <span>Свайп по экрану или зажатая кнопка мыши</span>
+          </div>
+        </div>
+      </div>
+
+      <button id="start-btn">Начать прогулку</button>
+    </div>
+  </div>
+
+  <!-- Зона сенсорного джойстика -->
   <div id="joystick-zone"></div>
 
   <script type="module">
@@ -43,7 +253,24 @@
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-    // 1. Сцена, камера (высота глаз 1.7 м) и рендерер
+    // --- UI логика (модальное окно и карточка) ---
+    const modal = document.getElementById('welcome-modal');
+    const startBtn = document.getElementById('start-btn');
+    const helpBtn = document.getElementById('help-btn');
+    const infoCard = document.getElementById('info-card');
+    const toggleInfoBtn = document.getElementById('toggle-info');
+
+    startBtn.addEventListener('click', () => modal.classList.add('hidden'));
+    helpBtn.addEventListener('click', () => modal.classList.remove('hidden'));
+    toggleInfoBtn.addEventListener('click', () => {
+      infoCard.classList.toggle('collapsed');
+      const isCollapsed = infoCard.classList.contains('collapsed');
+      toggleInfoBtn.innerHTML = isCollapsed
+        ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'
+        : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>';
+    });
+
+    // --- Three.js сцена ---
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xcce0ff);
     scene.fog = new THREE.Fog(0xcce0ff, 30, 150);
@@ -58,14 +285,13 @@
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     document.body.appendChild(renderer.domElement);
 
-    // 2. Базовое освещение
     scene.add(new THREE.HemisphereLight(0xffffff, 0x778877, 1.1));
     const sun = new THREE.DirectionalLight(0xfff5e4, 1.2);
     sun.position.set(30, 50, 20);
     scene.add(sun);
 
-    // 3. Загрузка модели scene.glb (если файла нет — строим болванку)
     const loaderEl = document.getElementById('loader');
+    const loaderText = document.getElementById('loader-text');
     const gltfLoader = new GLTFLoader();
     const dracoLoader = new DRACOLoader();
     dracoLoader.setDecoderPath('https://unpkg.com/three@0.160.0/examples/jsm/libs/draco/');
@@ -88,32 +314,28 @@
       });
     }
 
+    function hideLoader() {
+      loaderEl.style.opacity = '0';
+      setTimeout(() => loaderEl.remove(), 400);
+    }
+
     gltfLoader.load(
       './scene.glb',
-      (gltf) => {
-        scene.add(gltf.scene);
-        loaderEl.style.opacity = '0';
-        setTimeout(() => loaderEl.remove(), 400);
-      },
+      (gltf) => { scene.add(gltf.scene); hideLoader(); },
       (xhr) => {
-        if (xhr.total) loaderEl.textContent = `Загрузка: ${Math.round((xhr.loaded / xhr.total) * 100)}%`;
+        if (xhr.total) loaderText.textContent = `Загрузка: ${Math.round((xhr.loaded / xhr.total) * 100)}%`;
       },
-      () => {
-        // Файл scene.glb ещё не загружен — показываем тестовую болванку
-        createGreybox();
-        loaderEl.style.opacity = '0';
-        setTimeout(() => loaderEl.remove(), 400);
-      }
+      () => { createGreybox(); hideLoader(); }
     );
 
-    // 4. Виртуальный джойстик (NippleJS)
+    // --- Джойстик и клавиатура ---
     const move = { forward: 0, right: 0 };
     const joystick = nipplejs.create({
       zone: document.getElementById('joystick-zone'),
       mode: 'static',
-      position: { left: '70px', bottom: '70px' },
+      position: { left: '65px', bottom: '65px' },
       color: 'white',
-      size: 110
+      size: 105
     });
     joystick.on('move', (_, data) => {
       move.forward = data.vector.y;
@@ -121,30 +343,28 @@
     });
     joystick.on('end', () => { move.forward = 0; move.right = 0; });
 
-    // 5. Клавиатура (WASD) для ПК
     const keys = {};
     window.addEventListener('keydown', (e) => keys[e.code] = true);
     window.addEventListener('keyup', (e) => keys[e.code] = false);
 
-    // 6. Поворот камеры свайпом / мышью
+    // --- Поворот камеры ---
     let yaw = 0, pitch = 0, isDragging = false, lastX = 0, lastY = 0;
-    const onDown = (x, y) => { isDragging = true; lastX = x; lastY = y; };
-    const onMove = (x, y) => {
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      isDragging = true; lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
       if (!isDragging) return;
-      yaw -= (x - lastX) * 0.004;
-      pitch = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, pitch - (y - lastY) * 0.004));
+      yaw -= (e.clientX - lastX) * 0.004;
+      pitch = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, pitch - (e.clientY - lastY) * 0.004));
       camera.rotation.y = yaw;
       camera.rotation.x = pitch;
-      lastX = x; lastY = y;
-    };
-
-    renderer.domElement.addEventListener('pointerdown', (e) => onDown(e.clientX, e.clientY));
-    window.addEventListener('pointermove', (e) => onMove(e.clientX, e.clientY));
+      lastX = e.clientX; lastY = e.clientY;
+    });
     window.addEventListener('pointerup', () => isDragging = false);
 
-    // 7. Главный цикл движения
+    // --- Главный цикл ---
     const clock = new THREE.Clock();
-    const speed = 5.0; // метров в секунду
+    const speed = 5.0;
     const forwardVec = new THREE.Vector3();
     const rightVec = new THREE.Vector3();
 
@@ -152,21 +372,23 @@
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.1);
 
-      let f = move.forward + (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
-      let r = move.right + (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+      // Блокируем ходьбу, пока открыто стартовое окно
+      if (modal.classList.contains('hidden')) {
+        let f = move.forward + (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+        let r = move.right + (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
 
-      if (f !== 0 || r !== 0) {
-        camera.getWorldDirection(forwardVec);
-        forwardVec.y = 0;
-        forwardVec.normalize();
-        rightVec.crossVectors(forwardVec, camera.up).normalize();
+        if (f !== 0 || r !== 0) {
+          camera.getWorldDirection(forwardVec);
+          forwardVec.y = 0;
+          forwardVec.normalize();
+          rightVec.crossVectors(forwardVec, camera.up).normalize();
 
-        camera.position.addScaledVector(forwardVec, f * speed * dt);
-        camera.position.addScaledVector(rightVec, r * speed * dt);
+          camera.position.addScaledVector(forwardVec, f * speed * dt);
+          camera.position.addScaledVector(rightVec, r * speed * dt);
 
-        // Ограничение территории (чтобы не уйти в бесконечность)
-        camera.position.x = Math.max(-45, Math.min(45, camera.position.x));
-        camera.position.z = Math.max(-45, Math.min(45, camera.position.z));
+          camera.position.x = Math.max(-45, Math.min(45, camera.position.x));
+          camera.position.z = Math.max(-45, Math.min(45, camera.position.z));
+        }
       }
 
       renderer.render(scene, camera);
