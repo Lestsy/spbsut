@@ -6,7 +6,7 @@
   <title>Виртуальная прогулка — территория СПбГУТ</title>
   <style>
     :root {
-      --bg-glass: rgba(18, 20, 26, 0.72);
+      --bg-panel: rgba(18, 20, 26, 0.86);
       --border-glass: rgba(255, 255, 255, 0.14);
       --accent: #f59e0b;
       --accent-hover: #fbbf24;
@@ -21,6 +21,8 @@
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: #111;
       color: var(--text-main);
+      user-select: none;
+      -webkit-user-select: none;
     }
 
     /* Экран загрузки */
@@ -39,18 +41,15 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* Карточка с данными проекта (верхний левый угол) */
+    /* Карточка с данными проекта (без тяжёлого backdrop-filter для плавного WebGL) */
     #info-card {
       position: fixed; top: 16px; left: 16px;
       max-width: min(320px, calc(100vw - 80px));
-      background: var(--bg-glass);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      background: var(--bg-panel);
       border: 1px solid var(--border-glass);
       border-radius: 14px;
       padding: 12px 14px;
       z-index: 20;
-      transition: all 0.25s ease;
     }
     .info-header {
       display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
@@ -81,36 +80,34 @@
     }
     .icon-btn:hover { background: rgba(255, 255, 255, 0.18); }
 
-    /* Кнопка повторного вызова справки (верхний правый угол) */
+    /* Кнопка повторного вызова справки */
     #help-btn {
       position: fixed; top: 16px; right: 16px;
       width: 40px; height: 40px; border-radius: 12px;
-      background: var(--bg-glass);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      background: var(--bg-panel);
       border: 1px solid var(--border-glass);
       color: var(--text-main);
       display: flex; align-items: center; justify-content: center;
       cursor: pointer; z-index: 20; transition: background 0.2s;
     }
-    #help-btn:hover { background: rgba(35, 38, 48, 0.85); }
+    #help-btn:hover { background: rgba(35, 38, 48, 0.95); }
 
     /* Стартовое окно с подсказкой по управлению */
     #welcome-modal {
       position: fixed; inset: 0;
-      background: rgba(10, 12, 16, 0.65);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
+      background: rgba(10, 12, 16, 0.72);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
       display: flex; align-items: center; justify-content: center;
       padding: 20px; z-index: 40;
       touch-action: auto;
-      transition: opacity 0.3s ease, visibility 0.3s ease;
+      transition: opacity 0.25s ease, visibility 0.25s ease;
     }
     #welcome-modal.hidden {
       opacity: 0; visibility: hidden; pointer-events: none;
     }
     .modal-card {
-      width: 100%; max-width: 400px;
+      width: 100%; max-width: 410px;
       background: #181b22;
       border: 1px solid var(--border-glass);
       border-radius: 20px;
@@ -124,7 +121,7 @@
       font-size: 13px; color: var(--text-muted); margin-bottom: 18px; line-height: 1.4;
     }
     .controls-list {
-      display: flex; flex-direction: column; gap: 12px; margin-bottom: 22px;
+      display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px;
     }
     .control-item {
       display: flex; align-items: center; gap: 12px;
@@ -159,6 +156,8 @@
     #joystick-zone {
       position: fixed; bottom: 28px; left: 28px;
       width: 130px; height: 130px; z-index: 15;
+      touch-action: none;
+      will-change: transform;
     }
   </style>
 
@@ -194,7 +193,7 @@
     </div>
     <div class="info-body">
       <strong>Участники:</strong><br>
-      Воронов Н., Стасенко О., Филинцева А.
+      Стасенко О., Воронов Н., Филинцева А.
     </div>
   </aside>
 
@@ -230,6 +229,18 @@
         <div class="control-item">
           <div class="control-icon">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+            </svg>
+          </div>
+          <div class="control-text">
+            <strong>Ускорение и прыжок</strong>
+            <span>Shift — бег, Пробел — прыжок (на ПК)</span>
+          </div>
+        </div>
+
+        <div class="control-item">
+          <div class="control-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
               <circle cx="12" cy="12" r="3"/>
             </svg>
@@ -253,35 +264,47 @@
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-    // --- UI логика (модальное окно и карточка) ---
+    // --- UI логика ---
     const modal = document.getElementById('welcome-modal');
     const startBtn = document.getElementById('start-btn');
     const helpBtn = document.getElementById('help-btn');
     const infoCard = document.getElementById('info-card');
     const toggleInfoBtn = document.getElementById('toggle-info');
+    const joystickZone = document.getElementById('joystick-zone');
 
-    startBtn.addEventListener('click', () => modal.classList.add('hidden'));
-    helpBtn.addEventListener('click', () => modal.classList.remove('hidden'));
+    startBtn.addEventListener('click', () => {
+      modal.classList.add('hidden');
+      startBtn.blur();
+    });
+    helpBtn.addEventListener('click', () => {
+      modal.classList.remove('hidden');
+      helpBtn.blur();
+    });
     toggleInfoBtn.addEventListener('click', () => {
       infoCard.classList.toggle('collapsed');
       const isCollapsed = infoCard.classList.contains('collapsed');
       toggleInfoBtn.innerHTML = isCollapsed
         ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'
         : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>';
+      toggleInfoBtn.blur();
     });
 
-    // --- Three.js сцена ---
+    // --- Three.js сцена и оптимизация рендерера ---
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xcce0ff);
-    scene.fog = new THREE.Fog(0xcce0ff, 30, 150);
+    scene.fog = new THREE.Fog(0xcce0ff, 60, 260);
 
-    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 300);
-    camera.position.set(0, 1.7, 10);
+    const EYE_HEIGHT = 1.7;
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 350);
+    camera.position.set(0, EYE_HEIGHT, 10);
     camera.rotation.order = 'YXZ';
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     document.body.appendChild(renderer.domElement);
 
@@ -321,75 +344,156 @@
 
     gltfLoader.load(
       './scene.glb',
-      (gltf) => { scene.add(gltf.scene); hideLoader(); },
+      (gltf) => {
+        // Замораживаем матрицы статичных объектов, чтобы не пересчитывать 900+ мешей каждый кадр
+        gltf.scene.traverse((obj) => {
+          obj.updateMatrix();
+          obj.matrixAutoUpdate = false;
+        });
+        scene.add(gltf.scene);
+        hideLoader();
+      },
       (xhr) => {
         if (xhr.total) loaderText.textContent = `Загрузка: ${Math.round((xhr.loaded / xhr.total) * 100)}%`;
       },
-      () => { createGreybox(); hideLoader(); }
+      () => {
+        createGreybox();
+        hideLoader();
+      }
     );
 
-    // --- Джойстик и клавиатура ---
-    const move = { forward: 0, right: 0 };
+    // --- Джойстик (изолированный от поворота камеры) ---
+    const joyInput = { forward: 0, right: 0 };
+    const smoothInput = { forward: 0, right: 0 };
+
+    joystickZone.addEventListener('pointerdown', (e) => e.stopPropagation());
+
     const joystick = nipplejs.create({
-      zone: document.getElementById('joystick-zone'),
+      zone: joystickZone,
       mode: 'static',
       position: { left: '65px', bottom: '65px' },
       color: 'white',
-      size: 105
+      size: 105,
+      restOpacity: 0.65
     });
     joystick.on('move', (_, data) => {
-      move.forward = data.vector.y;
-      move.right = data.vector.x;
+      if (!data.vector) return;
+      const force = Math.min(data.force || 1, 1);
+      joyInput.forward = data.vector.y * force;
+      joyInput.right = data.vector.x * force;
     });
-    joystick.on('end', () => { move.forward = 0; move.right = 0; });
+    joystick.on('end', () => {
+      joyInput.forward = 0;
+      joyInput.right = 0;
+    });
 
+    // --- Клавиатура (WASD, Shift — ускорение, Space — прыжок) ---
     const keys = {};
-    window.addEventListener('keydown', (e) => keys[e.code] = true);
-    window.addEventListener('keyup', (e) => keys[e.code] = false);
+    let velocityY = 0;
+    let isGrounded = true;
+    const GRAVITY = -18.0;
+    const JUMP_SPEED = 6.5;
 
-    // --- Поворот камеры ---
-    let yaw = 0, pitch = 0, isDragging = false, lastX = 0, lastY = 0;
-    renderer.domElement.addEventListener('pointerdown', (e) => {
-      isDragging = true; lastX = e.clientX; lastY = e.clientY;
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (isGrounded && modal.classList.contains('hidden')) {
+          velocityY = JUMP_SPEED;
+          isGrounded = false;
+        }
+      }
+      keys[e.code] = true;
     });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    // Сброс залипших клавиш при потере фокуса окна
+    window.addEventListener('blur', () => {
+      Object.keys(keys).forEach((k) => { keys[k] = false; });
+      joyInput.forward = 0;
+      joyInput.right = 0;
+    });
+
+    // --- Поворот камеры (с отслеживанием pointerId для мультитача) ---
+    let yaw = 0, pitch = 0;
+    let lookPointerId = null;
+    let lastX = 0, lastY = 0;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (lookPointerId !== null) return;
+      lookPointerId = e.pointerId;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+
     window.addEventListener('pointermove', (e) => {
-      if (!isDragging) return;
+      if (e.pointerId !== lookPointerId) return;
       yaw -= (e.clientX - lastX) * 0.004;
       pitch = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, pitch - (e.clientY - lastY) * 0.004));
       camera.rotation.y = yaw;
       camera.rotation.x = pitch;
-      lastX = e.clientX; lastY = e.clientY;
+      lastX = e.clientX;
+      lastY = e.clientY;
     });
-    window.addEventListener('pointerup', () => isDragging = false);
+
+    const releaseLook = (e) => {
+      if (e.pointerId === lookPointerId) lookPointerId = null;
+    };
+    window.addEventListener('pointerup', releaseLook);
+    window.addEventListener('pointercancel', releaseLook);
 
     // --- Главный цикл ---
     const clock = new THREE.Clock();
-    const speed = 5.0;
+    const WALK_SPEED = 5.0;
+    const SPRINT_SPEED = 10.5;
+    let currentSpeed = WALK_SPEED;
     const forwardVec = new THREE.Vector3();
     const rightVec = new THREE.Vector3();
 
     function animate() {
       requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.1);
+      const dt = Math.min(clock.getDelta(), 0.05);
 
-      // Блокируем ходьбу, пока открыто стартовое окно
       if (modal.classList.contains('hidden')) {
-        let f = move.forward + (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
-        let r = move.right + (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+        // Суммарный ввод (джойстик + клавиатура)
+        const targetF = Math.max(-1, Math.min(1, joyInput.forward + (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0)));
+        const targetR = Math.max(-1, Math.min(1, joyInput.right + (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0)));
 
-        if (f !== 0 || r !== 0) {
+        // Плавное сглаживание ввода (убирает рывки джойстика)
+        const smoothFactor = 1 - Math.exp(-12 * dt);
+        smoothInput.forward += (targetF - smoothInput.forward) * smoothFactor;
+        smoothInput.right += (targetR - smoothInput.right) * smoothFactor;
+
+        // Ускорение на Shift
+        const isSprinting = keys['ShiftLeft'] || keys['ShiftRight'];
+        const targetSpeed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
+        currentSpeed += (targetSpeed - currentSpeed) * (1 - Math.exp(-10 * dt));
+
+        if (Math.abs(smoothInput.forward) > 0.001 || Math.abs(smoothInput.right) > 0.001) {
           camera.getWorldDirection(forwardVec);
           forwardVec.y = 0;
           forwardVec.normalize();
           rightVec.crossVectors(forwardVec, camera.up).normalize();
 
-          camera.position.addScaledVector(forwardVec, f * speed * dt);
-          camera.position.addScaledVector(rightVec, r * speed * dt);
+          camera.position.addScaledVector(forwardVec, smoothInput.forward * currentSpeed * dt);
+          camera.position.addScaledVector(rightVec, smoothInput.right * currentSpeed * dt);
 
-          // Новые границы под реальный размер сцены
+          // Границы участка под модель территории СПбГУТ
           camera.position.x = Math.max(-15, Math.min(65, camera.position.x));
           camera.position.z = Math.max(-185, Math.min(20, camera.position.z));
-          
+        }
+
+        // Физика прыжка
+        if (!isGrounded || camera.position.y > EYE_HEIGHT) {
+          velocityY += GRAVITY * dt;
+          camera.position.y += velocityY * dt;
+          if (camera.position.y <= EYE_HEIGHT) {
+            camera.position.y = EYE_HEIGHT;
+            velocityY = 0;
+            isGrounded = true;
+          }
         }
       }
 
