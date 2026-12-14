@@ -23,6 +23,7 @@
       color: var(--text-main);
       user-select: none;
       -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
 
     /* Экран загрузки */
@@ -41,7 +42,7 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* Карточка с данными проекта (без тяжёлого backdrop-filter для плавного WebGL) */
+    /* Карточка с данными проекта */
     #info-card {
       position: fixed; top: 16px; left: 16px;
       max-width: min(320px, calc(100vw - 80px));
@@ -159,6 +160,37 @@
       touch-action: none;
       will-change: transform;
     }
+
+    /* Кнопки прыжка и ускорения (правый нижний угол) */
+    #action-controls {
+      position: fixed; bottom: 32px; right: 24px;
+      display: flex; flex-direction: column; gap: 12px;
+      z-index: 15;
+      touch-action: none;
+    }
+    .action-btn {
+      width: 60px; height: 60px;
+      border-radius: 18px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-glass);
+      color: var(--text-main);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px;
+      cursor: pointer;
+      touch-action: none;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease, color 0.15s ease;
+    }
+    .action-btn span {
+      font-size: 10px; font-weight: 600; letter-spacing: 0.02em;
+    }
+    .action-btn:active {
+      transform: scale(0.92);
+    }
+    .action-btn.active {
+      background: var(--accent);
+      border-color: var(--accent-hover);
+      color: #111;
+    }
   </style>
 
   <script src="https://cdn.jsdelivr.net/npm/nipplejs@0.10.2/dist/nipplejs.min.js"></script>
@@ -234,7 +266,7 @@
           </div>
           <div class="control-text">
             <strong>Ускорение и прыжок</strong>
-            <span>Shift — бег, Пробел — прыжок (на ПК)</span>
+            <span>Кнопки справа внизу, либо Shift и Пробел на ПК</span>
           </div>
         </div>
 
@@ -259,6 +291,23 @@
   <!-- Зона сенсорного джойстика -->
   <div id="joystick-zone"></div>
 
+  <!-- Сенсорные кнопки ускорения и прыжка -->
+  <div id="action-controls">
+    <button id="sprint-btn" class="action-btn" title="Ускорение (переключатель)" aria-label="Ускорение">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+      </svg>
+      <span>Бег</span>
+    </button>
+    <button id="jump-btn" class="action-btn" title="Прыжок" aria-label="Прыжок">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 19V5"/>
+        <path d="M5 12l7-7 7 7"/>
+      </svg>
+      <span>Прыжок</span>
+    </button>
+  </div>
+
   <script type="module">
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -271,6 +320,8 @@
     const infoCard = document.getElementById('info-card');
     const toggleInfoBtn = document.getElementById('toggle-info');
     const joystickZone = document.getElementById('joystick-zone');
+    const sprintBtn = document.getElementById('sprint-btn');
+    const jumpBtn = document.getElementById('jump-btn');
 
     startBtn.addEventListener('click', () => {
       modal.classList.add('hidden');
@@ -345,7 +396,6 @@
     gltfLoader.load(
       './scene.glb',
       (gltf) => {
-        // Замораживаем матрицы статичных объектов, чтобы не пересчитывать 900+ мешей каждый кадр
         gltf.scene.traverse((obj) => {
           obj.updateMatrix();
           obj.matrixAutoUpdate = false;
@@ -362,7 +412,7 @@
       }
     );
 
-    // --- Джойстик (изолированный от поворота камеры) ---
+    // --- Джойстик ---
     const joyInput = { forward: 0, right: 0 };
     const smoothInput = { forward: 0, right: 0 };
 
@@ -387,20 +437,40 @@
       joyInput.right = 0;
     });
 
-    // --- Клавиатура (WASD, Shift — ускорение, Space — прыжок) ---
+    // --- Клавиатура и сенсорные кнопки (бег + прыжок) ---
     const keys = {};
+    let mobileSprint = false;
     let velocityY = 0;
     let isGrounded = true;
     const GRAVITY = -18.0;
     const JUMP_SPEED = 6.5;
 
+    function triggerJump() {
+      if (isGrounded && modal.classList.contains('hidden')) {
+        velocityY = JUMP_SPEED;
+        isGrounded = false;
+      }
+    }
+
+    sprintBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      mobileSprint = !mobileSprint;
+      sprintBtn.classList.toggle('active', mobileSprint);
+      sprintBtn.blur();
+    });
+
+    jumpBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      triggerJump();
+      jumpBtn.blur();
+    });
+
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Space') {
         e.preventDefault();
-        if (isGrounded && modal.classList.contains('hidden')) {
-          velocityY = JUMP_SPEED;
-          isGrounded = false;
-        }
+        triggerJump();
       }
       keys[e.code] = true;
     });
@@ -409,14 +479,13 @@
       keys[e.code] = false;
     });
 
-    // Сброс залипших клавиш при потере фокуса окна
     window.addEventListener('blur', () => {
       Object.keys(keys).forEach((k) => { keys[k] = false; });
       joyInput.forward = 0;
       joyInput.right = 0;
     });
 
-    // --- Поворот камеры (с отслеживанием pointerId для мультитача) ---
+    // --- Поворот камеры (мультитач по pointerId) ---
     let yaw = 0, pitch = 0;
     let lookPointerId = null;
     let lastX = 0, lastY = 0;
@@ -457,17 +526,14 @@
       const dt = Math.min(clock.getDelta(), 0.05);
 
       if (modal.classList.contains('hidden')) {
-        // Суммарный ввод (джойстик + клавиатура)
         const targetF = Math.max(-1, Math.min(1, joyInput.forward + (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0)));
         const targetR = Math.max(-1, Math.min(1, joyInput.right + (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0)));
 
-        // Плавное сглаживание ввода (убирает рывки джойстика)
         const smoothFactor = 1 - Math.exp(-12 * dt);
         smoothInput.forward += (targetF - smoothInput.forward) * smoothFactor;
         smoothInput.right += (targetR - smoothInput.right) * smoothFactor;
 
-        // Ускорение на Shift
-        const isSprinting = keys['ShiftLeft'] || keys['ShiftRight'];
+        const isSprinting = keys['ShiftLeft'] || keys['ShiftRight'] || mobileSprint;
         const targetSpeed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
         currentSpeed += (targetSpeed - currentSpeed) * (1 - Math.exp(-10 * dt));
 
@@ -480,12 +546,10 @@
           camera.position.addScaledVector(forwardVec, smoothInput.forward * currentSpeed * dt);
           camera.position.addScaledVector(rightVec, smoothInput.right * currentSpeed * dt);
 
-          // Границы участка под модель территории СПбГУТ
           camera.position.x = Math.max(-15, Math.min(65, camera.position.x));
           camera.position.z = Math.max(-185, Math.min(20, camera.position.z));
         }
 
-        // Физика прыжка
         if (!isGrounded || camera.position.y > EYE_HEIGHT) {
           velocityY += GRAVITY * dt;
           camera.position.y += velocityY * dt;
