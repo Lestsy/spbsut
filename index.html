@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Виртуальная прогулка — территория Бонча</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { overflow: hidden; touch-action: none; font-family: system-ui, sans-serif; background: #1a1a1a; }
+    #joystick-zone {
+      position: fixed; bottom: 30px; left: 30px;
+      width: 140px; height: 140px; z-index: 10;
+    }
+    #hint {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.6); color: #fff; padding: 8px 16px;
+      border-radius: 20px; font-size: 13px; pointer-events: none; z-index: 10;
+      text-align: center; white-space: nowrap;
+    }
+    #loader {
+      position: fixed; inset: 0; background: #111; color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; z-index: 20; transition: opacity 0.4s;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/nipplejs@0.10.2/dist/nipplejs.min.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="loader">Загрузка сцены...</div>
+  <div id="hint">Джойстик / WASD — ходьба • Свайп / мышь — обзор</div>
+  <div id="joystick-zone"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+
+    // 1. Сцена, камера (высота глаз 1.7 м) и рендерер
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xcce0ff);
+    scene.fog = new THREE.Fog(0xcce0ff, 30, 150);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 300);
+    camera.position.set(0, 1.7, 10);
+    camera.rotation.order = 'YXZ';
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.body.appendChild(renderer.domElement);
+
+    // 2. Базовое освещение
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x778877, 1.1));
+    const sun = new THREE.DirectionalLight(0xfff5e4, 1.2);
+    sun.position.set(30, 50, 20);
+    scene.add(sun);
+
+    // 3. Загрузка модели scene.glb (если файла нет — строим болванку)
+    const loaderEl = document.getElementById('loader');
+    const gltfLoader = new GLTFLoader();
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath('https://unpkg.com/three@0.160.0/examples/jsm/libs/draco/');
+    gltfLoader.setDRACOLoader(dracoLoader);
+
+    function createGreybox() {
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(100, 100),
+        new THREE.MeshStandardMaterial({ color: 0x88aa77 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      scene.add(ground);
+
+      const boxMat = new THREE.MeshStandardMaterial({ color: 0xd9c3a9 });
+      const coords = [[0, 4, -15, 20, 8, 10], [-18, 2, -5, 6, 4, 12], [15, 1.5, -2, 8, 3, 6]];
+      coords.forEach(([x, y, z, w, h, d]) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), boxMat);
+        mesh.position.set(x, y, z);
+        scene.add(mesh);
+      });
+    }
+
+    gltfLoader.load(
+      './scene.glb',
+      (gltf) => {
+        scene.add(gltf.scene);
+        loaderEl.style.opacity = '0';
+        setTimeout(() => loaderEl.remove(), 400);
+      },
+      (xhr) => {
+        if (xhr.total) loaderEl.textContent = `Загрузка: ${Math.round((xhr.loaded / xhr.total) * 100)}%`;
+      },
+      () => {
+        // Файл scene.glb ещё не загружен — показываем тестовую болванку
+        createGreybox();
+        loaderEl.style.opacity = '0';
+        setTimeout(() => loaderEl.remove(), 400);
+      }
+    );
+
+    // 4. Виртуальный джойстик (NippleJS)
+    const move = { forward: 0, right: 0 };
+    const joystick = nipplejs.create({
+      zone: document.getElementById('joystick-zone'),
+      mode: 'static',
+      position: { left: '70px', bottom: '70px' },
+      color: 'white',
+      size: 110
+    });
+    joystick.on('move', (_, data) => {
+      move.forward = data.vector.y;
+      move.right = data.vector.x;
+    });
+    joystick.on('end', () => { move.forward = 0; move.right = 0; });
+
+    // 5. Клавиатура (WASD) для ПК
+    const keys = {};
+    window.addEventListener('keydown', (e) => keys[e.code] = true);
+    window.addEventListener('keyup', (e) => keys[e.code] = false);
+
+    // 6. Поворот камеры свайпом / мышью
+    let yaw = 0, pitch = 0, isDragging = false, lastX = 0, lastY = 0;
+    const onDown = (x, y) => { isDragging = true; lastX = x; lastY = y; };
+    const onMove = (x, y) => {
+      if (!isDragging) return;
+      yaw -= (x - lastX) * 0.004;
+      pitch = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, pitch - (y - lastY) * 0.004));
+      camera.rotation.y = yaw;
+      camera.rotation.x = pitch;
+      lastX = x; lastY = y;
+    };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => onDown(e.clientX, e.clientY));
+    window.addEventListener('pointermove', (e) => onMove(e.clientX, e.clientY));
+    window.addEventListener('pointerup', () => isDragging = false);
+
+    // 7. Главный цикл движения
+    const clock = new THREE.Clock();
+    const speed = 5.0; // метров в секунду
+    const forwardVec = new THREE.Vector3();
+    const rightVec = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.1);
+
+      let f = move.forward + (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+      let r = move.right + (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+
+      if (f !== 0 || r !== 0) {
+        camera.getWorldDirection(forwardVec);
+        forwardVec.y = 0;
+        forwardVec.normalize();
+        rightVec.crossVectors(forwardVec, camera.up).normalize();
+
+        camera.position.addScaledVector(forwardVec, f * speed * dt);
+        camera.position.addScaledVector(rightVec, r * speed * dt);
+
+        // Ограничение территории (чтобы не уйти в бесконечность)
+        camera.position.x = Math.max(-45, Math.min(45, camera.position.x));
+        camera.position.z = Math.max(-45, Math.min(45, camera.position.z));
+      }
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
